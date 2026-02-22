@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="tg">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Rabbit vs Wolf - Compact Dark</title>
+<style>
+:root {
+    --bg: #050505;
+    --panel: #111111;
+    --neon-blue: #00f2ff;
+    --neon-gold: #ffcc00;
+    --neon-red: #ff3131;
+    --neon-green: #00ff88;
+    --text: #e0e0e0;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; outline: none; }
+
+body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', Roboto, sans-serif; overflow: hidden; touch-action: none;
+    display: flex; flex-direction: column; height: 100vh;
+}
+
+/* Панели Боло */
+#header {
+    background: var(--panel); padding: 8px 5px;
+    display: flex; flex-direction: column; align-items: center;
+    gap: 8px; border-bottom: 1px solid #222;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.8);
+}
+
+#stats {
+    width: 100%; display: flex; justify-content: space-around;
+    font-size: 15px; font-weight: bold; letter-spacing: 0.5px;
+}
+
+#btns { display: flex; gap: 10px; }
+
+/* Тугмаҳои хурдшуда */
+.btn {
+    width: 42px; height: 42px; border: 1px solid #333; border-radius: 10px;
+    background: #151515; color: white; font-size: 18px;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: 0.2s;
+}
+
+.btn:active { transform: scale(0.9); }
+
+.btn-blue { border-color: var(--neon-blue); box-shadow: 0 0 5px var(--neon-blue); }
+.btn-gold { border-color: var(--neon-gold); box-shadow: 0 0 5px var(--neon-gold); }
+.btn-home { border-color: var(--neon-green); box-shadow: 0 0 5px var(--neon-green); }
+
+/* Майдони Бозӣ */
+#gameArea {
+    flex-grow: 1; display: flex; align-items: center; justify-content: center; padding: 5px;
+}
+
+#grid {
+    display: grid; background: #080808;
+    border: 1px solid #222; border-radius: 8px;
+}
+
+.cell {
+    width: 33px; height: 33px; display: flex;
+    align-items: center; justify-content: center; font-size: 22px;
+}
+
+@media (max-height: 600px) {
+    .cell { width: 28px; height: 28px; font-size: 18px; }
+}
+
+.wall { background: #1a1a1a; border-radius: 4px; border: 1px solid #282828; }
+
+/* Экрани Оверлей */
+.overlay {
+    position: fixed; inset: 0; background: var(--bg);
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; z-index: 1000;
+}
+
+.hidden { display: none !important; }
+
+h1 { 
+    font-size: 32px; margin-bottom: 20px; 
+    color: var(--neon-blue); text-shadow: 0 0 10px var(--neon-blue);
+}
+
+.big-btn {
+    padding: 15px 40px; font-size: 18px; border-radius: 30px;
+    border: 2px solid var(--neon-blue); background: transparent;
+    color: var(--neon-blue); font-weight: bold;
+    box-shadow: 0 0 10px var(--neon-blue); cursor: pointer;
+}
+
+#fs { color: var(--neon-gold); font-size: 24px; margin-bottom: 15px; }
+</style>
+</head>
+<body>
+
+<div id="startScreen" class="overlay">
+    <h1>🐰 vs 🐺</h1>
+    <button class="big-btn" onclick="init()">▶</button>
+</div>
+
+<div id="header" class="hidden">
+    <div id="stats">
+        <span>❤️ <span id="l">3</span></span>
+        <span>⭐ <span id="lvl">1</span></span>
+        <span>🏆 <span id="s">0</span></span>
+        <span style="color:var(--neon-red)">⚡ <span id="spd">1.0</span>x</span>
+    </div>
+    <div id="btns">
+        <button class="btn btn-blue" onclick="togglePause()" id="pb">⏸</button>
+        <button class="btn btn-blue" onclick="init()">🔄</button>
+        <button class="btn btn-home" onclick="goHome()">🏠</button>
+        <button class="btn btn-gold" onclick="alert('Рекорд: '+(localStorage.getItem('r_top')||0))">👑</button>
+    </div>
+</div>
+
+<div id="gameArea">
+    <div id="grid"></div>
+</div>
+
+<div id="over" class="overlay hidden">
+    <h1 style="color:var(--neon-red);">GAME OVER</h1>
+    <p id="fs"></p>
+    <button class="big-btn" onclick="init()">RETRY</button>
+</div>
+
+<script>
+const C=10, R=14;
+let p, e, walls=[], carrots=[], lives, score, lvl, speed, loop, paused;
+const initialSpeed = 650;
+
+function init() {
+    document.querySelectorAll('.overlay').forEach(el => el.classList.add('hidden'));
+    document.getElementById('header').classList.remove('hidden');
+    p={x:0, y:0}; e={x:C-1, y:R-1};
+    lives=3; score=0; lvl=1; speed=initialSpeed; paused=false;
+    makeWalls(); makeCarrots(); draw();
+    startLoop();
+}
+
+function goHome() {
+    clearInterval(loop);
+    document.getElementById('header').classList.add('hidden');
+    document.getElementById('startScreen').classList.remove('hidden');
+}
+
+function makeWalls() {
+    walls = [];
+    for(let i=0; i<20; i++) {
+        let x=Math.floor(Math.random()*C), y=Math.floor(Math.random()*R);
+        if((x<2 && y<2) || (x==e.x && y==e.y)) continue;
+        walls.push(`${x},${y}`);
+    }
+}
+
+function makeCarrots() {
+    carrots = [];
+    while(carrots.length<5) {
+        let x=Math.floor(Math.random()*C), y=Math.floor(Math.random()*R);
+        let k=`${x},${y}`;
+        if(!walls.includes(k) && k!==`${p.x},${p.y}` && !carrots.includes(k)) carrots.push(k);
+    }
+}
+
+function draw() {
+    const g = document.getElementById('grid');
+    g.style.gridTemplateColumns = `repeat(${C}, 1fr)`;
+    g.innerHTML = '';
+    for(let y=0; y<R; y++) {
+        for(let x=0; x<C; x++) {
+            let d = document.createElement('div');
+            d.className = 'cell';
+            let k = `${x},${y}`;
+            if(walls.includes(k)) d.classList.add('wall');
+            else if(carrots.includes(k)) d.innerText = '🥕';
+            else if(p.x==x && p.y==y) d.innerText = '🐰';
+            else if(e.x==x && e.y==y) d.innerText = '🐺';
+            g.appendChild(d);
+        }
+    }
+    document.getElementById('l').innerText = lives;
+    document.getElementById('lvl').innerText = lvl;
+    document.getElementById('s').innerText = score;
+    document.getElementById('spd').innerText = (initialSpeed / speed).toFixed(1);
+}
+
+function move(dx, dy) {
+    if(paused || lives<=0) return;
+    let nx = p.x + dx, ny = p.y + dy;
+    if(nx>=0 && nx<C && ny>=0 && ny<R && !walls.includes(`${nx},${ny}`)) {
+        p.x = nx; p.y = ny;
+        let k = `${nx},${ny}`;
+        if(carrots.includes(k)) {
+            carrots = carrots.filter(c => c !== k);
+            score += 10;
+            if(carrots.length == 0) levelUp();
+        }
+        checkHit(); draw();
+    }
+}
+
+function levelUp() {
+    lvl++;
+    speed = Math.max(150, Math.floor(speed * 0.88)); 
+    makeWalls(); makeCarrots();
+    startLoop();
+}
+
+function moveEnemy() {
+    if(paused) return;
+    let dx = p.x > e.x ? 1 : (p.x < e.x ? -1 : 0);
+    let dy = p.y > e.y ? 1 : (p.y < e.y ? -1 : 0);
+    if(dx !== 0 && !walls.includes(`${e.x+dx},${e.y}`)) e.x += dx;
+    else if(dy !== 0 && !walls.includes(`${e.x},${e.y+dy}`)) e.y += dy;
+    checkHit(); draw();
+}
+
+function checkHit() {
+    if(p.x == e.x && p.y == e.y) {
+        lives--;
+        if(lives <= 0) {
+            clearInterval(loop);
+            let b = localStorage.getItem('r_top') || 0;
+            if(score > b) localStorage.setItem('r_top', score);
+            document.getElementById('over').classList.remove('hidden');
+            document.getElementById('fs').innerText = "SCORE: " + score;
+        } else {
+            p={x:0,y:0}; e={x:C-1,y:R-1};
+        }
+    }
+}
+
+function startLoop() { clearInterval(loop); loop = setInterval(moveEnemy, speed); }
+function togglePause() { paused = !paused; document.getElementById('pb').innerText = paused ? "▶" : "⏸"; }
+
+let tx, ty;
+document.addEventListener('touchstart', e => { tx=e.touches[0].clientX; ty=e.touches[0].clientY; }, {passive: false});
+document.addEventListener('touchend', e => {
+    let dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
+    if(Math.abs(dx) > Math.abs(dy)) { if(Math.abs(dx)>20) move(dx>0?1:-1, 0); }
+    else { if(Math.abs(dy)>20) move(0, dy>0?1:-1); }
+}, {passive: false});
+</script>
+</body>
+</html>
